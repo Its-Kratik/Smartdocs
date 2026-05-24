@@ -126,8 +126,30 @@ class RAGPipeline:
             retrieved_count = len(raw_chunks)
             logger.info("Retrieval complete", raw_chunks=retrieved_count)
 
+            # Guard — nothing retrieved (no documents uploaded yet)
+            if retrieved_count == 0:
+                latency_ms = (time.perf_counter() - pipeline_start) * 1000
+                return RAGResponse(
+                    answer=(
+                        "No documents have been uploaded yet, or no relevant "
+                        "content was found for your question. Please upload a "
+                        "PDF, DOCX, or TXT file using the sidebar first."
+                    ),
+                    citations=[],
+                    confidence_score=0.0,
+                    is_partial=True,
+                    retrieved_chunks=0,
+                    latency_ms=latency_ms,
+                    is_grounded=True,
+                    grounding_issues=[],
+                )
+
             # Step 3 — Reranking
             ranked_chunks = self._reranker.rerank(raw_chunks, top_k=self._top_k)
+
+            # Guard — all chunks filtered out by reranker
+            if not ranked_chunks:
+                ranked_chunks = raw_chunks[: self._top_k]
 
             # Step 4 — Context assembly
             context, used_chunks = self._assemble_context(ranked_chunks)

@@ -31,24 +31,54 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Initialise and tear down heavy resources on startup/shutdown."""
     logger.info("SmartDocs AI starting up…")
 
-    app.state.embedder = BedrockEmbeddings(
-        model_id=settings.EMBEDDING_MODEL_ID,
-        region_name=settings.AWS_REGION,
-        api_key=settings.BEDROCK_API_KEY,
-    )
+    # ── Embedder: try Bedrock, fall back to local ──────────────────────────────
+    try:
+        embedder = BedrockEmbeddings(
+            model_id=settings.EMBEDDING_MODEL_ID,
+            region_name=settings.AWS_REGION,
+            api_key=settings.BEDROCK_API_KEY,
+            secret_key=settings.AWS_SECRET_ACCESS_KEY,
+        )
+        # Probe with a short string to validate credentials early
+        embedder.embed_query("ping")
+        logger.info("Bedrock embeddings active")
+    except Exception as exc:
+        logger.warning(
+            "Bedrock embedder unavailable — switching to local embeddings",
+            error=str(exc),
+        )
+        from src.embeddings.local_embeddings import LocalEmbeddings
+        embedder = LocalEmbeddings()
+
+    app.state.embedder = embedder
 
     app.state.vector_store = ChromaStore(
         persist_directory=settings.CHROMA_PERSIST_DIR
     )
 
-    app.state.llm = BedrockLLM(
-        model_id=settings.LLM_MODEL_ID,
-        fallback_model_id=settings.FALLBACK_MODEL_ID,
-        region_name=settings.AWS_REGION,
-        api_key=settings.BEDROCK_API_KEY,
-        temperature=settings.LLM_TEMPERATURE,
-        max_tokens=settings.MAX_TOKENS,
-    )
+    # ── LLM: try Bedrock, fall back to local ──────────────────────────────────
+    try:
+        llm = BedrockLLM(
+            model_id=settings.LLM_MODEL_ID,
+            fallback_model_id=settings.FALLBACK_MODEL_ID,
+            region_name=settings.AWS_REGION,
+            api_key=settings.BEDROCK_API_KEY,
+            secret_key=settings.AWS_SECRET_ACCESS_KEY,
+            temperature=settings.LLM_TEMPERATURE,
+            max_tokens=settings.MAX_TOKENS,
+        )
+        # Probe with a minimal call to validate credentials
+        llm.generate(system_prompt="", user_message="ping")
+        logger.info("Bedrock LLM active")
+    except Exception as exc:
+        logger.warning(
+            "Bedrock LLM unavailable — switching to local LLM",
+            error=str(exc),
+        )
+        from src.generation.local_llm import LocalLLM
+        llm = LocalLLM()
+
+    app.state.llm = llm
 
     app.state.retriever = HybridRetriever(
         vector_store=app.state.vector_store,
@@ -74,9 +104,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("SmartDocs AI shutting down.")
 
 
+
 app = FastAPI(
     title="SmartDocs AI",
-    description="Multi-document Q&A powered by AWS Bedrock",
+    description="Multi-document Q&A — upload PDFs, DOCX, and TXT files and ask questions.",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",

@@ -50,6 +50,7 @@ class BedrockEmbeddings:
         model_id: str = "amazon.titan-embed-text-v2:0",
         region_name: str = "us-east-1",
         api_key: str | None = None,
+        secret_key: str | None = None,
     ) -> None:
         self._model_id = model_id
         session_kwargs: dict[str, Any] = {"region_name": region_name}
@@ -57,6 +58,9 @@ class BedrockEmbeddings:
         if api_key:
             # Bedrock API keys are used as the access key ID component
             session_kwargs["aws_access_key_id"] = api_key
+            # Also provide the secret key to avoid PartialCredentialsError
+            if secret_key:
+                session_kwargs["aws_secret_access_key"] = secret_key
 
         self._client = boto3.client("bedrock-runtime", **session_kwargs)
         logger.info(

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # AWS / Bedrock
     BEDROCK_API_KEY: str = Field(..., description="AWS Bedrock API key")
     AWS_REGION: str = Field(default="us-east-1", description="AWS region")
+    AWS_ACCESS_KEY_ID: str | None = Field(default=None, description="AWS access key ID")
+    AWS_SECRET_ACCESS_KEY: str | None = Field(default=None, description="AWS secret access key")
 
     # Models
     LLM_MODEL_ID: str = Field(

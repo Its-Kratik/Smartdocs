@@ -9,8 +9,8 @@ from ui.components.sidebar import render_sidebar
 from ui.utils.api_client import APIClient
 
 st.set_page_config(
-    page_title="SmartDocs AI — Powered by AWS Bedrock",
-    page_icon="🧠",
+    page_title="SmartDocs AI",
+    page_icon="📄",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -25,8 +25,8 @@ if "client" not in st.session_state:
 client: APIClient = st.session_state.client
 
 # ── Header ─────────────────────────────────────────────────────────────────────
-st.title("🧠 SmartDocs AI")
-st.caption("Powered by AWS Bedrock · Claude 3.5 Sonnet · Titan Embeddings V2")
+st.title("📄 SmartDocs AI")
+st.caption("Upload your documents and ask questions — get cited, accurate answers instantly.")
 
 # ── Backend health check ───────────────────────────────────────────────────────
 if not client.health_check():

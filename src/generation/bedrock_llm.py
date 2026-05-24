@@ -7,10 +7,8 @@ and graceful fallback.
 from __future__ import annotations
 
 import json
-import signal
 import time
 from collections.abc import Generator
-from contextlib import contextmanager
 from typing import Any
 
 import boto3
@@ -33,23 +31,36 @@ MAX_CONTEXT_TOKENS: int = 200_000
 RESPONSE_TIMEOUT_SECONDS: int = 30
 
 
-@contextmanager
-def _timeout(seconds: int) -> Generator[None, None, None]:
-    """Context manager that raises ``GenerationTimeoutError`` after *seconds*."""
+import platform as _platform
+from contextlib import contextmanager
 
-    def _handler(signum: int, frame: Any) -> None:
-        raise GenerationTimeoutError(
-            f"LLM call timed out after {seconds} seconds.",
-            details={"timeout_seconds": seconds},
-        )
+if _platform.system() != "Windows":
+    import signal as _signal
 
-    old_handler = signal.signal(signal.SIGALRM, _handler)
-    signal.alarm(seconds)
-    try:
+    @contextmanager
+    def _timeout(seconds: int) -> Generator[None, None, None]:
+        """Context manager that raises ``GenerationTimeoutError`` after *seconds* (Unix only)."""
+
+        def _handler(signum: int, frame: Any) -> None:
+            raise GenerationTimeoutError(
+                f"LLM call timed out after {seconds} seconds.",
+                details={"timeout_seconds": seconds},
+            )
+
+        old_handler = _signal.signal(_signal.SIGALRM, _handler)
+        _signal.alarm(seconds)
+        try:
+            yield
+        finally:
+            _signal.alarm(0)
+            _signal.signal(_signal.SIGALRM, old_handler)
+
+else:
+    # Windows: SIGALRM is not available; use a no-op context manager
+    @contextmanager
+    def _timeout(seconds: int) -> Generator[None, None, None]:  # type: ignore[misc]
+        """No-op timeout on Windows (SIGALRM unavailable)."""
         yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old_handler)
 
 
 class BedrockLLM:
@@ -70,6 +81,7 @@ class BedrockLLM:
         fallback_model_id: str = "amazon.titan-text-express-v1",
         region_name: str = "us-east-1",
         api_key: str | None = None,
+        secret_key: str | None = None,
         temperature: float = 0.2,
         max_tokens: int = 1024,
     ) -> None:
@@ -81,6 +93,8 @@ class BedrockLLM:
         client_kwargs: dict[str, Any] = {"region_name": region_name}
         if api_key:
             client_kwargs["aws_access_key_id"] = api_key
+            if secret_key:
+                client_kwargs["aws_secret_access_key"] = secret_key
 
         self._client = boto3.client("bedrock-runtime", **client_kwargs)
         logger.info(
